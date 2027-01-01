@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRLinie Employee Joining Form</title>
+<link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f8f8;--card:#fff;--ink:#1c2627;--line:#c9d3d4;--teal:#008080;--head:#008080;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101819;--card:#182223;--ink:#e8efef;--line:#3a4b4c;--head:#4fc3c3;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Work Sans",sans-serif;padding:24px 12px}
+main{max-width:760px;margin:auto;background:var(--card);border:1px solid var(--line);padding:24px}
+h1{color:var(--head);text-align:center;margin:0 0 4px}.logo{text-align:center;font-weight:700;font-size:28px}.logo b{color:#e8a800}
+h2{color:var(--head);font-size:19px;border-bottom:2px solid var(--teal);margin:32px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-weight:600;font-size:14px}
+input,select,textarea{width:100%;margin-top:4px;padding:9px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px}
+input[type=checkbox]{width:auto;margin-right:8px}
+.row{padding:12px 0;border-bottom:1px solid var(--line)}.check{font-weight:400;margin:6px 0}
+button{width:100%;margin-top:24px;padding:13px;background:var(--teal);color:#fff;border:0;border-radius:4px;font:700 16px "Work Sans",sans-serif;cursor:pointer}
+button:disabled{opacity:.6}#msg{font-weight:600;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<div class="logo">G<b>R</b> Linie</div>
+<h1>Employee joining form</h1>
+<form id="f">
+<h2>Personal details</h2><div class="grid" id="emp"></div>
+<h2>Family particulars</h2><div id="family"></div>
+<h2>Qualifications</h2><div id="quals"></div>
+<h2>Previous employment</h2>
+<label class="check"><input type="checkbox" id="fresher">I am a fresher</label>
+<div class="grid" id="job"></div>
+<h2>Bank details</h2><div class="grid" id="bank"></div>
+<h2>Document checklist</h2><p>Tick the documents you have ready. Uploading will be added later.</p><div id="docs"></div>
+<h2>Declaration</h2>
+<label class="check"><input type="checkbox" id="agree" required>I certify that all information on this form is true and correct to the best of my knowledge. I understand that any omission or false declaration may be referred to management and may lead to immediate termination.</label>
+<label>Type your full name as signature<input id="sign" required></label>
+<input id="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+<button id="send">Submit form</button>
+<p id="msg" role="status"></p>
+</form>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const AAD = 'pattern="[2-9][0-9]{11}" maxlength="12" inputmode="numeric" title="12 digits"';
+const MOB = 'type="tel" pattern="[6-9][0-9]{9}" maxlength="10" title="10-digit mobile number"';
+const field = (key, label, attrs = '', opts) => `<label>${label}${/required/.test(attrs) ? ' *' : ''}` +
+  (opts ? `<select data-k="${key}" ${attrs}><option value="">Select</option>${opts.map(o => `<option>${o}</option>`).join('')}</select>`
+        : `<input data-k="${key}" ${attrs}>`) + '</label>';
+$('emp').innerHTML = [
+  field('name','Name (as per Aadhaar)','required'), field('aadhaar','Aadhaar number','required '+AAD),
+  field('pan','PAN number','required pattern="[A-Z]{5}[0-9]{4}[A-Z]" maxlength="10" title="Like ABCDE1234F" data-up'),
+  field('esic','Previous ESIC number'), field('uan','PF UAN number'),
+  field('doj','Date of joining','type="date" required'), field('dob','Date of birth','type="date" required'),
+  field('mobile','Mobile number','required '+MOB), field('emergency','Emergency mobile','required '+MOB),
+  field('email','Email ID','type="email" required'), field('present','Present address','required'),
+  field('permanent','Permanent address (as per Aadhaar)','required'), field('nominee','Nominee name','required'),
+  field('nomineeRel','Relation with nominee','required'),
+  field('marital','Marital status','required',['Single','Married','Widowed','Divorced']),
+  field('gender','Gender','required',['Male','Female'])].join('');
+const RELS = ['Father','Mother','Spouse','Son/Daughter','Son/Daughter'];
+$('family').innerHTML = RELS.map(r => `<div class="row"><strong>${r}</strong><div class="grid">${
+  field('name','Name') + field('dob','Date of birth','type="date"') + field('aadhaar','Aadhaar number',AAD)}</div></div>`).join('');
+$('quals').innerHTML = [1,2,3].map(() => `<div class="row grid">${field('exam','Examination passed') +
+  field('year','Year of passing','inputmode="numeric" maxlength="4"') + field('board','School, college or board') +
+  field('grade','Class, grade and percentage')}</div>`).join('');
+$('job').innerHTML = field('company','Last company name') + field('duration','Duration') +
+  field('from','From','type="date"') + field('to','To','type="date"') +
+  field('total','Total experience (years)','type="number" min="0" step="0.1"');
+$('bank').innerHTML = field('bank','Bank name','required') + field('account','Account number','required pattern="[0-9]{9,18}" inputmode="numeric" title="9 to 18 digits"') +
+  field('ifsc','IFSC code','required pattern="[A-Z]{4}0[A-Z0-9]{6}" maxlength="11" title="Like ABCD0123456" data-up') + field('branch','Branch','required');
+$('docs').innerHTML = ['Latest qualification certificate','Aadhaar card, front and back','PAN card','Bank passbook or cheque',
+  'Mother’s election or PAN card','Father’s election or PAN card','Son/Daughter 1 Aadhaar card','Son/Daughter 2 Aadhaar card',
+  'Last three months’ payslips with bank statement','Medical fitness certificate with eye test']
+  .map(d => `<label class="check"><input type="checkbox">${d}</label>`).join('');
+document.addEventListener('input', e => { if (e.target.hasAttribute('data-up')) e.target.value = e.target.value.toUpperCase(); });
+const read = box => Object.fromEntries([...box.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim()]));
+let requestId = Date.now() + '-' + Math.random();
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = { requestId, website: $('website').value, emp: read($('emp')), bank: read($('bank')),
+    family: [...$('family').children].map((row, i) => ({ rel: RELS[i], ...read(row) })),
+    quals: [...$('quals').children].map(read),
+    job: { fresher: $('fresher').checked, ...read($('job')) },
+    docs: [...$('docs').querySelectorAll('input')].map(i => i.checked),
+    decl: { agree: $('agree').checked, sign: $('sign').value.trim() } };
+  $('send').disabled = true; $('msg').textContent = 'Sending…'; $('msg').style.color = '';
+  try {
+    const res = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(data) })).json();
+    if (!res.ok) throw new Error(res.error);
+    $('f').reset(); requestId = Date.now() + '-' + Math.random();
+    $('msg').textContent = 'Form submitted. Your Registration ID is ' + res.id + '. Please note it down.';
+  } catch (err) {
+    $('msg').style.color = 'var(--bad)';
+    $('msg').textContent = 'Not submitted. ' + err.message + ' Check your details and connection, then try again.';
+  }
+  $('send').disabled = false;
+});
+</script>
+</body>
+</html>
