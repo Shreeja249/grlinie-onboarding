@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRLinie Login</title>
+<link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#1c2627;--line:#c9d3d4;--teal:#008080;--head:#008080}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#131c1d;--ink:#e8efef;--line:#3a4b4c;--head:#4fc3c3}}
+body{margin:0;padding:20px 12px;background:var(--bg);color:var(--ink);font:15px/1.5 "Work Sans",sans-serif}
+[hidden]{display:none!important}h1,h2{color:var(--head)}
+#login{max-width:480px;margin:auto;border:1px solid var(--line);padding:24px 32px;text-align:center}
+.logo{font-weight:700;font-size:30px}.logo b{color:#e8a800}
+input,select{box-sizing:border-box;padding:9px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;margin:4px 0}
+#login input,#login select{width:100%}
+button{padding:10px 18px;background:var(--teal);color:#fff;border:0;border-radius:4px;font:600 15px "Work Sans",sans-serif;cursor:pointer}
+#login button{width:100%;margin-top:10px}a{color:#e07000}
+.scroll{overflow-x:auto}table{border-collapse:collapse;margin:12px 0}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap}
+</style>
+</head>
+<body>
+<form id="login">
+<div class="logo">G<b>R</b> Linie</div><h1>LOGIN</h1>
+<select id="role" required><option value="">Select Role</option></select>
+<input id="username" placeholder="Username" autocomplete="username" required>
+<input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+<button>Login</button>
+<p><a href="#" id="forgot">Forgot password?</a></p>
+</form>
+<p id="msg" role="status" style="text-align:center;font-weight:600"></p>
+<main id="app" hidden>
+<h1 id="who"></h1><button id="out">Log out</button> <button id="refresh">Refresh</button>
+<section id="people"><h2>Employees</h2><input id="search" placeholder="Search"><div class="scroll"><table id="emps"></table></div></section>
+<section id="admin" hidden>
+<h2>Users</h2><div class="scroll"><table id="users"></table></div>
+<form id="uf"><input name="username" placeholder="Username" required> <input name="name" placeholder="Full name" required>
+<select name="role" id="urole"></select> <input name="team" placeholder="Team">
+<input name="password" type="password" placeholder="New password" autocomplete="new-password">
+<label><input name="active" type="checkbox" checked> Active</label> <button>Save user</button></form>
+<p>To change a user, type the same username. Leave the password empty to keep it.</p>
+<h2>Roles and permissions</h2><div class="scroll"><table id="roles"></table></div>
+<form id="rf"><input name="name" placeholder="Role name" required>
+<select name="access"><option value="none">No employee data</option><option value="team">Own team only</option><option value="self">Own record only</option><option value="limited">No Aadhaar, PAN or bank</option><option value="full">All details</option></select>
+<label><input name="setTeam" type="checkbox"> Set teams</label> <label><input name="manage" type="checkbox"> Manage users</label> <button>Save role</button></form>
+</section>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem('t') || '';
+const api = async body => (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json();
+const option = v => new Option(v, v);
+function show(loggedIn) { $('login').hidden = loggedIn; $('app').hidden = !loggedIn; }
+function table(el, head, list, teamCol) {
+  el.replaceChildren();
+  [head, ...list].forEach((row, n) => {
+    const tr = el.insertRow();
+    row.forEach((v, c) => {
+      const cell = tr.appendChild(document.createElement(n ? 'td' : 'th'));
+      if (n && c === teamCol) {
+        const i = cell.appendChild(document.createElement('input'));
+        i.value = v; i.placeholder = 'Team name';
+        i.onchange = () => call({ action: 'setTeam', id: row[0], team: i.value });
+      } else cell.textContent = v;
+    });
+  });
+}
+let data;
+function draw() {
+  const q = $('search').value.toLowerCase();
+  table($('emps'), data.head, data.list.filter(r => r.join(' ').toLowerCase().includes(q)), data.setTeam ? data.head.indexOf('Team') : -1);
+}
+async function call(body) {
+  $('msg').textContent = 'Please wait…';
+  try {
+    const r = await api({ ...body, token });
+    if (!r.ok) { if (r.expired) show(false); $('msg').textContent = r.error; return false; }
+    data = r; show(true); $('msg').textContent = '';
+    $('who').textContent = r.name + ' (' + r.role + ')';
+    $('people').hidden = !r.head.length; draw();
+    $('admin').hidden = !r.manage;
+    if (r.manage) {
+      table($('users'), ['Username','Name','Role','Team','Active'], r.users);
+      table($('roles'), ['Role','Access','Set team','Manage users'], r.roles);
+      $('urole').replaceChildren(...r.roles.map(x => option(x[0])));
+    }
+    return true;
+  } catch (e) { $('msg').textContent = 'Could not connect. Please try again.'; return false; }
+}
+$('login').onsubmit = async e => {
+  e.preventDefault(); $('msg').textContent = 'Checking…';
+  try {
+    const r = await api({ action: 'login', role: $('role').value, username: $('username').value.trim(), password: $('password').value });
+    if (!r.ok) { $('msg').textContent = r.error; return; }
+    token = r.token; sessionStorage.setItem('t', token); $('password').value = '';
+    call({ action: 'data' });
+  } catch (err) { $('msg').textContent = 'Could not connect. Please try again.'; }
+};
+$('uf').onsubmit = async e => {
+  e.preventDefault(); const f = e.target.elements;
+  const user = { username: f.username.value.trim().toLowerCase(), name: f.name.value, role: f.role.value, team: f.team.value, password: f.password.value, active: f.active.checked };
+  if (await call({ action: 'saveUser', user })) e.target.reset();
+};
+$('rf').onsubmit = e => {
+  e.preventDefault(); const f = e.target.elements;
+  call({ action: 'saveRole', name: f.name.value, access: f.access.value, setTeam: f.setTeam.checked, manage: f.manage.checked });
+};
+$('search').oninput = draw;
+$('refresh').onclick = () => call({ action: 'data' });
+$('out').onclick = async () => { await call({ action: 'logout' }); token = ''; sessionStorage.removeItem('t'); location.reload(); };
+$('forgot').onclick = e => { e.preventDefault(); $('msg').textContent = 'Please ask your Admin to set a new password.'; };
+api({ action: 'roles' }).then(r => $('role').append(...r.roles.map(option))).catch(() => $('msg').textContent = 'Could not connect. Refresh the page.');
+if (token) call({ action: 'data' });
+</script>
+</body>
+</html>
