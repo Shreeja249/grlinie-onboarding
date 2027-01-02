@@ -81,7 +81,7 @@ const read = box => Object.fromEntries([...box.querySelectorAll('[data-k]')].map
 let requestId = Date.now() + '-' + Math.random();
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
-  const data = { requestId, website: $('website').value, emp: read($('emp')), bank: read($('bank')),
+  const data = { requestId, token: sessionStorage.getItem('t') || '', website: $('website').value, emp: read($('emp')), bank: read($('bank')),
     family: [...$('family').children].map((row, i) => ({ rel: RELS[i], ...read(row) })),
     quals: [...$('quals').children].map(read),
     job: { fresher: $('fresher').checked, ...read($('job')) },

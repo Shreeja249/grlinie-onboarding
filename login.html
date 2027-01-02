@@ -31,7 +31,11 @@ button{padding:10px 18px;background:var(--teal);color:#fff;border:0;border-radiu
 <p id="msg" role="status" style="text-align:center;font-weight:600"></p>
 <main id="app" hidden>
 <h1 id="who"></h1><button id="out">Log out</button> <button id="refresh">Refresh</button>
-<section id="people"><h2>Employees</h2><input id="search" placeholder="Search"><div class="scroll"><table id="emps"></table></div></section>
+<section id="people"><h2>Employees</h2><input id="search" placeholder="Search"> <select id="filter"><option value="">All statuses</option><option>Submitted</option><option>Verified</option><option>Rejected</option></select>
+<a id="add" href="index.html" hidden>Add employee</a><div class="scroll"><table id="emps"></table></div></section>
+<section id="detail"></section>
+<button id="export" hidden>Export to Excel (CSV)</button> <button id="hist" hidden>Show history</button>
+<div class="scroll"><table id="log"></table></div>
 <section id="admin" hidden>
 <h2>Users</h2><div class="scroll"><table id="users"></table></div>
 <form id="uf"><input name="username" placeholder="Username" required> <input name="name" placeholder="Full name" required>
@@ -62,6 +66,9 @@ function table(el, head, list, teamCol) {
         const i = cell.appendChild(document.createElement('input'));
         i.value = v; i.placeholder = 'Team name';
         i.onchange = () => call({ action: 'setTeam', id: row[0], team: i.value });
+      } else if (n && c === 0 && el.id === 'emps' && data.detail) {
+        const b = cell.appendChild(document.createElement('button'));
+        b.textContent = v; b.onclick = () => openDetail(v);
       } else cell.textContent = v;
     });
   });
@@ -69,7 +76,7 @@ function table(el, head, list, teamCol) {
 let data;
 function draw() {
   const q = $('search').value.toLowerCase();
-  table($('emps'), data.head, data.list.filter(r => r.join(' ').toLowerCase().includes(q)), data.setTeam ? data.head.indexOf('Team') : -1);
+  table($('emps'), data.head, data.list.filter(r => r.join(' ').toLowerCase().includes(q) && (!$('filter').value || r[data.head.indexOf('Status')] === $('filter').value)), data.setTeam ? data.head.indexOf('Team') : -1);
 }
 async function call(body) {
   $('msg').textContent = 'Please wait…';
@@ -79,6 +86,8 @@ async function call(body) {
     data = r; show(true); $('msg').textContent = '';
     $('who').textContent = r.name + ' (' + r.role + ')';
     $('people').hidden = !r.head.length; draw();
+    $('filter').hidden = !r.head.includes('Status');
+    $('add').hidden = !r.hr; $('export').hidden = !r.owner; $('hist').hidden = !r.history;
     $('admin').hidden = !r.manage;
     if (r.manage) {
       table($('users'), ['Username','Name','Role','Team','Active'], r.users);
@@ -107,6 +116,68 @@ $('rf').onsubmit = e => {
   call({ action: 'saveRole', name: f.name.value, access: f.access.value, setTeam: f.setTeam.checked, manage: f.manage.checked });
 };
 $('search').oninput = draw;
+$('filter').onchange = draw;
+const el = (tag, text, parent) => { const e = parent.appendChild(document.createElement(tag)); e.textContent = text; return e; };
+async function ask(body) {
+  $('msg').textContent = 'Please wait…';
+  try {
+    const r = await api({ ...body, token });
+    if (r.expired) show(false);
+    $('msg').textContent = r.ok ? '' : r.error;
+    return r.ok ? r : null;
+  } catch (e) { $('msg').textContent = 'Could not connect. Please try again.'; return null; }
+}
+async function openDetail(id) {
+  const r = await ask({ action: 'detail', id });
+  if (!r) return;
+  const box = $('detail'); box.replaceChildren();
+  el('h2', 'Details: ' + id, box);
+  if (r.hr) ['Verified', 'Rejected', 'Submitted'].forEach(status => {
+    el('button', 'Mark ' + status, box).onclick = async () => {
+      if (await ask({ action: 'status', id, status })) { await call({ action: 'data' }); openDetail(id); }
+    };
+    box.append(' ');
+  });
+  el('button', 'Close', box).onclick = () => box.replaceChildren();
+  r.sections.forEach(s => {
+    el('h3', s.tab, box);
+    s.rows.forEach((row, n) => {
+      const t = el('table', '', box);
+      row.forEach((v, k) => {
+        const col = s.cols[k];
+        if (!col) return;
+        const tr = t.insertRow();
+        el('th', s.head[k], tr);
+        const td = el('td', '', tr);
+        const locked = !r.hr || s.tab === 'Documents' || s.tab === 'Declaration' || (s.tab === 'Employees' && col < 4);
+        if (locked) { td.textContent = v; return; }
+        const i = el('input', '', td); i.value = v;
+        i.onchange = async () => {
+          if (await ask({ action: 'edit', id, tab: s.tab, n, col, value: i.value.trim() })) {
+            v = i.value; await call({ action: 'data' }); $('msg').textContent = 'Saved.';
+          } else i.value = v;
+        };
+      });
+    });
+  });
+  box.scrollIntoView();
+}
+$('hist').onclick = async () => { const r = await ask({ action: 'history' }); if (r) table($('log'), r.head, r.list, -1); };
+$('export').onclick = async () => {
+  const r = await ask({ action: 'export' });
+  if (!r) return;
+  const q = '"';
+  const cell = v => {
+    v = String(v);
+    if (/^(0\d+|\d{11,})$/.test(v)) return q + '=' + q + q + v + q + q + q; // keeps long numbers
+    if (/^[=+\-@]/.test(v)) v = "'" + v;
+    return q + v.split(q).join(q + q) + q;
+  };
+  const text = r.sections.map(s => [[s.tab], s.head, ...s.rows].map(x => x.map(cell).join(',')).join('\r\n')).join('\r\n\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }));
+  a.download = 'GRLinie_employees.csv'; a.click();
+};
 $('refresh').onclick = () => call({ action: 'data' });
 $('out').onclick = async () => { await call({ action: 'logout' }); token = ''; sessionStorage.removeItem('t'); location.reload(); };
 $('forgot').onclick = e => { e.preventDefault(); $('msg').textContent = 'Please ask your Admin to set a new password.'; };
